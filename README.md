@@ -233,18 +233,3 @@ npm test
 npm run build
 ```
 
----
-
-## Preparing to Push to GitHub
-
-1. **Verify sensitive files stay untracked**: Root `.gitignore` already excludes `.env`, `node_modules/`, `dist/`, and `*.log` (including `backend/.env`). Before committing, verify with `git status` that `backend/.env` and any real API keys/database credentials are **not** staged.
-2. **Initialize and push** (if not yet connected to a remote):
-   ```bash
-   git init
-   git status
-   git add .
-   git commit -m "Initial commit: CaterFlow AI platform"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/<your-repo>.git
-   git push -u origin main
-   ```
