@@ -1,0 +1,76 @@
+export const INITIAL_SETTINGS = {
+  businessProfile: {
+    businessName: 'Annapurna Catering',
+    branchCity: 'Rajahmundry, Andhra Pradesh',
+    address: '14-6-22, Danavaipeta Main Road, Rajahmundry 533103',
+    gstin: '37AABCA4521M1Z8',
+    phone: '+91 883 244 8899',
+    email: 'operations@annapurnacatering.in',
+    dailyCapacityGuests: 2500,
+  },
+  preferences: {
+    currency: 'INR',
+    weightUnit: 'kg',
+    volumeUnit: 'L',
+    defaultPrepLeadHours: 24,
+    gstRatePercent: 5,
+    requireApprovalAboveInr: 5000,
+  },
+  notifications: {
+    lowStockAlerts: true,
+    calendarOverlapWarnings: true,
+    purchaseApprovalRequests: true,
+    overdueTaskReminders: true,
+    dailyMorningDigest: false,
+  },
+  rolesMatrix: [
+    {
+      role: 'Owner / Admin',
+      description: 'Full operational & financial approval control',
+      permissions: {
+        manageOrders: true,
+        manageRecipes: true,
+        adjustInventory: true,
+        approvePurchases: true,
+        manageStaff: true,
+        editSettings: true,
+      },
+    },
+    {
+      role: 'Operations Manager',
+      description: 'Coordinates bookings, staff, and schedules',
+      permissions: {
+        manageOrders: true,
+        manageRecipes: true,
+        adjustInventory: true,
+        approvePurchases: true,
+        manageStaff: true,
+        editSettings: false,
+      },
+    },
+    {
+      role: 'Head Chef',
+      description: 'Owns recipes, prep checklists, and kitchen tasks',
+      permissions: {
+        manageOrders: false,
+        manageRecipes: true,
+        adjustInventory: true,
+        approvePurchases: false,
+        manageStaff: true,
+        editSettings: false,
+      },
+    },
+    {
+      role: 'Storekeeper',
+      description: 'Manages stock counts, issues, and goods receipt',
+      permissions: {
+        manageOrders: false,
+        manageRecipes: false,
+        adjustInventory: true,
+        approvePurchases: false,
+        manageStaff: false,
+        editSettings: false,
+      },
+    },
+  ],
+};

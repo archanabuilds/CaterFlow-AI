@@ -1,0 +1,648 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  owner
+  manager
+  kitchen_staff
+  inventory_staff
+}
+
+enum InvitationStatus {
+  pending
+  accepted
+  revoked
+}
+
+model Business {
+  id                  String   @id @default(uuid()) @db.Uuid
+  name                String
+  branchCity          String   @default("Rajahmundry, Andhra Pradesh")
+  address             String   @default("")
+  gstin               String   @default("")
+  phone               String   @default("")
+  email               String
+  dailyCapacityGuests Int      @default(2500)
+  preferences         Json     @default("{\"currency\":\"INR\",\"weightUnit\":\"kg\",\"volumeUnit\":\"L\",\"defaultPrepLeadHours\":24,\"gstRatePercent\":5,\"requireApprovalAboveInr\":5000}")
+  notifications       Json     @default("{\"lowStockAlerts\":true,\"calendarOverlapWarnings\":true,\"purchaseApprovalRequests\":true,\"overdueTaskReminders\":true,\"dailyMorningDigest\":false}")
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  users             User[]
+  staffInvitations  StaffInvitation[]
+  customers         Customer[]
+  orders            Order[]
+  menuItems         MenuItem[]
+  recipes           Recipe[]
+  suppliers         Supplier[]
+  ingredients       Ingredient[]
+  stockReservations StockReservation[]
+  stockTransactions StockTransaction[]
+  purchaseRequests  PurchaseRequest[]
+  events            Event[]
+  staffTasks        StaffTask[]
+  prepTaskTemplates PrepTaskTemplate[]
+  activityLogs      ActivityLog[]
+  conversations     AgentConversation[]
+  approvalRequests      ApprovalRequest[]
+  cateringPackages      CateringPackage[]
+  packageItems          CateringPackageItem[]
+  bulkDiscountRules     BulkDiscountRule[]
+  customerConversations CustomerConversation[]
+
+  @@index([email])
+  @@map("businesses")
+}
+
+model User {
+  id             String    @id @default(uuid()) @db.Uuid
+  businessId     String    @db.Uuid
+  supabaseUserId String?   @unique @db.Uuid
+  name           String
+  email          String    @unique
+  passwordHash   String?
+  role           UserRole  @default(kitchen_staff)
+  phone          String    @default("")
+  shift          String    @default("Day")
+  workCategories String[]  @default([])
+  availability   Json      @default("{\"status\":\"available\",\"unavailableDates\":[],\"notes\":\"\"}")
+  isActive       Boolean   @default(true)
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  business                 Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invitationsSent          StaffInvitation[]  @relation("InvitationSender")
+  ordersCreated            Order[]            @relation("OrderCreator")
+  recipesApproved          Recipe[]           @relation("RecipeApprover")
+  reservations             StockReservation[] @relation("StockReserver")
+  stockTransactions        StockTransaction[] @relation("StockActor")
+  purchaseRequestsCreated  PurchaseRequest[]  @relation("PurchaseRequester")
+  purchaseRequestsApproved PurchaseRequest[]  @relation("PurchaseApprover")
+  purchaseRequestsReceived PurchaseRequest[]  @relation("PurchaseReceiver")
+  eventsLed                Event[]            @relation("EventLead")
+  tasksAssigned            StaffTask[]        @relation("TaskAssignee")
+  tasksCreated             StaffTask[]        @relation("TaskCreator")
+  prepTemplatesCreated     PrepTaskTemplate[] @relation("TemplateCreator")
+  activityLogs             ActivityLog[]      @relation("ActivityActor")
+  conversations            AgentConversation[]
+  approvalsRequested       ApprovalRequest[]  @relation("ApprovalRequester")
+  approvalsReviewed        ApprovalRequest[]  @relation("ApprovalReviewer")
+
+  @@index([businessId, role])
+  @@map("users")
+}
+
+model StaffInvitation {
+  id         String           @id @default(uuid()) @db.Uuid
+  businessId String           @db.Uuid
+  email      String
+  name       String
+  role       UserRole
+  phone      String           @default("")
+  shift      String           @default("Day")
+  tokenHash  String           @unique
+  invitedBy  String           @db.Uuid
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  status     InvitationStatus @default(pending)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  inviter  User     @relation("InvitationSender", fields: [invitedBy], references: [id], onDelete: Cascade)
+
+  @@index([businessId, email, status])
+  @@map("staff_invitations")
+}
+
+model Customer {
+  id           String   @id @default(uuid()) @db.Uuid
+  businessId   String   @db.Uuid
+  name         String
+  phone        String
+  email        String   @default("")
+  address      String   @default("")
+  companyName  String   @default("")
+  dietaryNotes String   @default("")
+  notes        String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  orders   Order[]
+
+  @@index([businessId, phone])
+  @@index([businessId, name])
+  @@map("customers")
+}
+
+model Order {
+  id                  String   @id @default(uuid()) @db.Uuid
+  businessId          String   @db.Uuid
+  orderNumber         String
+  customerId          String?   @db.Uuid
+  customerName        String
+  phone               String
+  email               String    @default("")
+  eventType           String
+  eventDate           String
+  eventTime           String
+  venue               String
+  guestCount          Int
+  mealType            String
+  selectedMenu        Json      @default("[]")
+  dietaryRequirements String    @default("")
+  specialInstructions String    @default("")
+  orderSource            String    @default("ADMIN")
+  idempotencyKey         String?
+  trackingToken          String?
+  trackingTokenExpiresAt DateTime?
+  enquiryStatus          String    @default("none")
+  customerUpdates        Json      @default("[]")
+  packageId               String?  @db.Uuid
+  packageName             String   @default("")
+  pricingSnapshot         Json?
+  originalSubtotal        Float?
+  discountAmount          Float    @default(0)
+  appliedDiscountRuleId   String?  @db.Uuid
+  appliedDiscountSnapshot Json?
+  quotation               Float
+  advancePayment      Float    @default(0)
+  paymentStatus       String   @default("unpaid")
+  orderStatus         String   @default("Enquiry")
+  cancellationReason  String   @default("")
+  createdBy           String?  @db.Uuid
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  business          Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer          Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  creator           User?              @relation("OrderCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+  stockReservations StockReservation[]
+  stockTransactions StockTransaction[]
+  purchaseRequests  PurchaseRequest[]
+  events            Event[]
+  staffTasks        StaffTask[]
+
+  @@unique([businessId, orderNumber])
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, eventDate])
+  @@index([businessId, orderStatus])
+  @@index([trackingToken])
+  @@map("orders")
+}
+
+model MenuItem {
+  id                        String    @id @default(uuid()) @db.Uuid
+  businessId                String    @db.Uuid
+  name                      String
+  category                  String
+  mealType                  String    @default("Lunch / Dinner")
+  pricePerServing           Float     @default(0)
+  priceAdjustmentPerPlate   Float     @default(0)
+  servingRuleRatio          Float     @default(1)
+  recipeId                  String?   @db.Uuid
+  isVegetarian              Boolean   @default(true)
+  allergens                 String[]  @default([])
+  description               String    @default("")
+  imageUrl                  String    @default("")
+  isAvailable               Boolean   @default(true)
+  isCustomerVisible         Boolean   @default(true)
+  eligiblePackageCategories String[]  @default([])
+  packagePriceOverrides     Json      @default("{}")
+  isArchived                Boolean   @default(false)
+  archivedAt                DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  business      Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  recipe        Recipe?               @relation("MenuPrimaryRecipe", fields: [recipeId], references: [id], onDelete: SetNull)
+  linkedRecipes Recipe[]              @relation("RecipeMenuItem")
+  packageItems  CateringPackageItem[]
+
+  @@index([businessId, name])
+  @@index([businessId, category, isArchived])
+  @@index([businessId, isArchived])
+  @@index([businessId, isCustomerVisible, isAvailable])
+  @@map("menu_items")
+}
+
+model CateringPackage {
+  id                String   @id @default(uuid()) @db.Uuid
+  businessId        String   @db.Uuid
+  name              String
+  slug              String
+  description       String   @default("")
+  foodCategory      String   @default("Standard Veg")
+  dietaryType       String   @default("veg")
+  basePricePerPlate  Float    @default(0)
+  minimumGuestCount  Int?
+  minSelectableItems Int?
+  maxSelectableItems Int?
+  categoryRules      Json     @default("{}")
+  imageUrl           String   @default("")
+  isActive           Boolean  @default(true)
+  isCustomerVisible  Boolean  @default(true)
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  business Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  items    CateringPackageItem[]
+
+  @@unique([businessId, name])
+  @@index([businessId, isActive, isCustomerVisible])
+  @@map("catering_packages")
+}
+
+model CateringPackageItem {
+  id                      String   @id @default(uuid()) @db.Uuid
+  businessId              String   @db.Uuid
+  packageId               String   @db.Uuid
+  menuItemId              String   @db.Uuid
+  isDefault               Boolean  @default(true)
+  isMandatory             Boolean  @default(false)
+  additionalPricePerPlate Float    @default(0)
+  removalCreditPerPlate   Float    @default(0)
+  replaceableGroup        String   @default("")
+  categoryLabel           String   @default("")
+  sortOrder               Int      @default(0)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  business        Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  cateringPackage CateringPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  menuItem        MenuItem        @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@unique([packageId, menuItemId])
+  @@index([businessId, packageId])
+  @@map("catering_package_items")
+}
+
+model BulkDiscountRule {
+  id                   String   @id @default(uuid()) @db.Uuid
+  businessId           String   @db.Uuid
+  name                 String
+  minGuests            Int
+  maxGuests            Int?
+  discountType         String   @default("percentage")
+  discountValue        Float
+  eligiblePackageTypes String[] @default([])
+  eligibleEventTypes   String[] @default([])
+  startDate            String?
+  endDate              String?
+  isActive             Boolean  @default(true)
+  priority             Int      @default(0)
+  createdBy            String?  @db.Uuid
+  updatedBy            String?  @db.Uuid
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, isActive, minGuests])
+  @@map("bulk_discount_rules")
+}
+
+model Recipe {
+  id                 String    @id @default(uuid()) @db.Uuid
+  businessId         String    @db.Uuid
+  menuItemId         String?   @db.Uuid
+  name               String
+  category           String    @default("Main Course")
+  mealType           String    @default("Lunch / Dinner")
+  baseYield          Float
+  servingUnit        String    @default("plates")
+  prepTimeMinutes    Int       @default(45)
+  allergens          String[]  @default([])
+  prepInstructions   String
+  imageUrl           String    @default("")
+  ingredients        Json      @default("[]")
+  estimatedBatchCost Float     @default(0)
+  approvalStatus     String    @default("pending_approval")
+  approvedBy         String?   @db.Uuid
+  approvedAt         DateTime?
+  approvalNotes      String    @default("")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  business           Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  menuItem           MenuItem?  @relation("RecipeMenuItem", fields: [menuItemId], references: [id], onDelete: SetNull)
+  approver           User?      @relation("RecipeApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
+  primaryForMenuItem MenuItem[] @relation("MenuPrimaryRecipe")
+
+  @@index([businessId, name])
+  @@index([businessId, approvalStatus])
+  @@index([menuItemId])
+  @@map("recipes")
+}
+
+model Supplier {
+  id            String   @id @default(uuid()) @db.Uuid
+  businessId    String   @db.Uuid
+  name          String
+  category      String
+  contactPerson String   @default("")
+  phone         String
+  email         String   @default("")
+  address       String   @default("")
+  leadTimeDays  Int      @default(1)
+  paymentTerms  String   @default("Net 7 Days")
+  status        String   @default("active")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  business         Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  ingredients      Ingredient[]
+  purchaseRequests PurchaseRequest[]
+
+  @@index([businessId, name])
+  @@map("suppliers")
+}
+
+model Ingredient {
+  id                  String   @id @default(uuid()) @db.Uuid
+  businessId          String   @db.Uuid
+  name                String
+  category            String
+  currentStock        Float    @default(0)
+  unit                String
+  minimumStock        Float    @default(0)
+  unitCost            Float    @default(0)
+  imageUrl            String   @default("")
+  preferredSupplierId String?  @db.Uuid
+  supplierName        String   @default("")
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  business          Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  preferredSupplier Supplier?          @relation(fields: [preferredSupplierId], references: [id], onDelete: SetNull)
+  reservations      StockReservation[]
+  transactions      StockTransaction[]
+
+  @@unique([businessId, name])
+  @@index([businessId, category])
+  @@map("ingredients")
+}
+
+model StockReservation {
+  id               String    @id @default(uuid()) @db.Uuid
+  businessId       String    @db.Uuid
+  orderId          String    @db.Uuid
+  ingredientId     String    @db.Uuid
+  ingredientName   String
+  quantityReserved Float
+  unit             String
+  status           String    @default("active")
+  reservedBy       String?   @db.Uuid
+  consumedAt       DateTime?
+  releasedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  business   Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  order      Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  reserver   User?      @relation("StockReserver", fields: [reservedBy], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, orderId, ingredientId])
+  @@index([businessId, status])
+  @@map("stock_reservations")
+}
+
+model StockTransaction {
+  id              String   @id @default(uuid()) @db.Uuid
+  businessId      String   @db.Uuid
+  ingredientId    String   @db.Uuid
+  ingredientName  String
+  type            String
+  quantity        Float
+  quantityDelta   Float
+  previousStock   Float
+  resultingStock  Float
+  newStock        Float
+  unit            String
+  inputQuantity   Float?
+  inputUnit       String   @default("")
+  reason          String
+  referenceType   String   @default("Manual")
+  referenceId     String?  @db.Uuid
+  relatedOrderId  String?  @db.Uuid
+  performedBy     String?  @db.Uuid
+  performedByName String   @default("")
+  idempotencyKey  String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  business     Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  relatedOrder Order?     @relation(fields: [relatedOrderId], references: [id], onDelete: SetNull)
+  actor        User?      @relation("StockActor", fields: [performedBy], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, ingredientId, createdAt(sort: Desc)])
+  @@map("stock_transactions")
+}
+
+model PurchaseRequest {
+  id              String    @id @default(uuid()) @db.Uuid
+  businessId      String    @db.Uuid
+  requestNumber   String
+  supplierId      String    @db.Uuid
+  supplierName    String
+  relatedOrderId  String?   @db.Uuid
+  requestedBy     String    @db.Uuid
+  approvedBy      String?   @db.Uuid
+  receivedBy      String?   @db.Uuid
+  neededByDate    String
+  items           Json
+  estimatedCost   Float
+  approvalStatus  String    @default("Pending Approval")
+  notes           String    @default("")
+  rejectionReason String    @default("")
+  approvedAt      DateTime?
+  orderedAt       DateTime?
+  receivedAt      DateTime?
+  goodsReceipts   Json      @default("[]")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  supplier     Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  relatedOrder Order?   @relation(fields: [relatedOrderId], references: [id], onDelete: SetNull)
+  requester    User     @relation("PurchaseRequester", fields: [requestedBy], references: [id], onDelete: Restrict)
+  approver     User?    @relation("PurchaseApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
+  receiver     User?    @relation("PurchaseReceiver", fields: [receivedBy], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, requestNumber])
+  @@index([businessId, approvalStatus])
+  @@map("purchase_requests")
+}
+
+model Event {
+  id               String    @id @default(uuid()) @db.Uuid
+  businessId       String    @db.Uuid
+  orderId          String?   @db.Uuid
+  title            String
+  eventType        String
+  eventDate        String
+  startTime        String
+  endTime          String    @default("")
+  venue            String
+  guestCount       Int
+  mealType         String
+  prepDeadline     DateTime?
+  assignedLeadId   String?   @db.Uuid
+  assignedStaffIds String[]  @default([]) @db.Uuid
+  status           String    @default("scheduled")
+  notes            String    @default("")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  business     Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  order        Order?      @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  assignedLead User?       @relation("EventLead", fields: [assignedLeadId], references: [id], onDelete: SetNull)
+  tasks        StaffTask[]
+
+  @@index([businessId, eventDate])
+  @@map("events")
+}
+
+model StaffTask {
+  id             String    @id @default(uuid()) @db.Uuid
+  businessId     String    @db.Uuid
+  title          String
+  description    String    @default("")
+  category       String    @default("General Prep")
+  eventId        String?   @db.Uuid
+  orderId        String?   @db.Uuid
+  assignedTo     String?   @db.Uuid
+  assignedToName String    @default("")
+  priority       String    @default("medium")
+  dueDate        DateTime
+  status         String    @default("Pending")
+  blockedReason  String    @default("")
+  completedAt    DateTime?
+  createdBy      String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  event    Event?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  order    Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  assignee User?    @relation("TaskAssignee", fields: [assignedTo], references: [id], onDelete: SetNull)
+  creator  User?    @relation("TaskCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([businessId, status, dueDate])
+  @@index([businessId, assignedTo])
+  @@index([eventId])
+  @@map("staff_tasks")
+}
+
+model PrepTaskTemplate {
+  id          String   @id @default(uuid()) @db.Uuid
+  businessId  String   @db.Uuid
+  name        String
+  eventType   String   @default("All Events")
+  description String   @default("")
+  steps       Json
+  createdBy   String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  creator  User?    @relation("TemplateCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([businessId, name])
+  @@map("prep_task_templates")
+}
+
+model ActivityLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @db.Uuid
+  actorId    String?  @db.Uuid
+  actorType  String   @default("user")
+  action     String
+  entityType String
+  entityId   String?  @db.Uuid
+  summary    String
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  actor    User?    @relation("ActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt(sort: Desc)])
+  @@map("activity_logs")
+}
+
+model AgentConversation {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @db.Uuid
+  userId     String   @db.Uuid
+  title      String   @default("Operations Session")
+  messages   Json     @default("[]")
+  status     String   @default("active")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business  Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approvals ApprovalRequest[]
+
+  @@index([businessId, userId, updatedAt(sort: Desc)])
+  @@map("agent_conversations")
+}
+
+model ApprovalRequest {
+  id             String    @id @default(uuid()) @db.Uuid
+  businessId     String    @db.Uuid
+  conversationId String?   @db.Uuid
+  requestedBy    String    @db.Uuid
+  actionType     String
+  title          String
+  description    String    @default("")
+  payload        Json
+  status         String    @default("pending")
+  reviewedBy     String?   @db.Uuid
+  reviewedAt     DateTime?
+  decisionNotes  String    @default("")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  business     Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  conversation AgentConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  requester    User               @relation("ApprovalRequester", fields: [requestedBy], references: [id], onDelete: Cascade)
+  reviewer     User?              @relation("ApprovalReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([businessId, status, createdAt(sort: Desc)])
+  @@map("approval_requests")
+}
+
+model CustomerConversation {
+  id                   String   @id @default(uuid()) @db.Uuid
+  businessId           String   @db.Uuid
+  sessionToken         String
+  title                String
+  messages             Json     @default("[]")
+  draftOrder           Json?
+  submittedOrderNumber String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, sessionToken, updatedAt(sort: Desc)])
+  @@map("customer_conversations")
+}
