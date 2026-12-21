@@ -5,6 +5,15 @@ node_modules/
 .env
 .env.*
 !.env.example
+backend/.env
+frontend/.env
+
+# Local databases, backups & temporary files
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+tmp/
 
 # Build and generated artifacts
 dist/
