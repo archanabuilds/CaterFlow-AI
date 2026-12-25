@@ -295,4 +295,4 @@ npm --prefix frontend run build
 
 ## License & Ownership
 
-Built for **CaterFlow AI** — Repository: `https://github.com/archanabuilds/CaterFlow-AI`.
+Built for **CaterFlow AI** — Repository: `https://github.com/archanabuilds/CaterFlow`.
